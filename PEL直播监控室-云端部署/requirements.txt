@@ -1,0 +1,2 @@
+streamlink==8.6.3
+waitress==3.0.2

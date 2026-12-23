@@ -1,0 +1,13 @@
+services:
+  - type: web
+    name: pel-live-wall
+    runtime: python
+    plan: free
+    buildCommand: pip install -r requirements.txt
+    startCommand: python cloud_app.py
+    healthCheckPath: /healthz
+    envVars:
+      - key: PYTHON_VERSION
+        value: 3.12.12
+      - key: MONITOR_PASSWORD
+        generateValue: true

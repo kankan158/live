@@ -1,0 +1,24 @@
+PEL 直播监控室 · 云端版
+
+通用部署
+
+1. 将本目录的文件放到支持 Python 3.12 的云服务器或托管平台。
+2. 安装依赖：python -m pip install -r requirements.txt
+3. 在服务环境中设置 MONITOR_PASSWORD，并设置平台要求的 PORT。
+4. 运行：python cloud_app.py
+5. 通过托管平台提供的 HTTPS 地址或自己的 HTTPS 反向代理访问。健康检查路径为 /healthz。
+6. 手机打开 HTTPS 地址后，用用户名 pel 和你设置的密码登录。
+
+Render 是可选项。使用其他平台时，无需使用 render.yaml。
+
+Render 快速部署
+
+1. 解压，把本目录里的文件放入你自己的 GitHub 私有仓库。
+2. 登录 Render，选择 New → Blueprint，连接这个仓库并应用 render.yaml。
+3. 服务部署成功后，Render 会给出一个 https://…onrender.com 地址。
+4. 在该服务的 Environment 查看自动生成的 MONITOR_PASSWORD。
+5. 在手机打开 Render 给出的地址。浏览器提示登录时，用户名填写 pel，密码使用上一步的值。登录后可以直接添加直播间并播放。
+
+Blueprint 使用 Render 的免费实例。闲置后再次访问可能需要等服务启动。多路直播会占用出站流量。
+直播能否开播取决于平台是否向该云机提供公开直播流。部署后请用一个正在开播的房间验证。
+直播列表和清晰度设置仍保存在各自的浏览器中。手机和电脑可以分别维护自己的列表。

@@ -1,0 +1,807 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>PEL 监控室</title>
+<style>
+:root{color-scheme:dark;--bg:#0b101a;--panel:#141d2d;--line:#2a3851;--ink:#f0f3fc;--sub:#a9b6cd;--accent:#bfcaff;--cols:3}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+body{margin:0;min-height:100vh;background:var(--bg);color:var(--ink);font:14px/1.5 "Segoe UI","Microsoft YaHei",sans-serif}
+button,input,select,textarea{font:inherit}
+button{cursor:pointer;color:inherit;background:var(--panel);border:1px solid var(--line);border-radius:6px;padding:7px 11px;white-space:nowrap}
+button:hover:not(:disabled){border-color:var(--accent)}
+button:disabled{opacity:.45;cursor:default}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.primary{background:var(--accent);border-color:var(--accent);color:#131932;font-weight:700}
+.top{border-bottom:1px solid var(--line);padding:12px 16px;background:#101827}
+.toolbar,.brand,.tools{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.toolbar{justify-content:space-between;gap:12px}
+.brand{gap:11px}
+.mark{background:#2c385f;color:#d8e0ff;border-radius:6px;font-weight:800;letter-spacing:.08em;padding:5px 8px}
+h1{font-size:19px;margin:0}
+.count{color:var(--sub);font-variant-numeric:tabular-nums;padding-left:10px;border-left:1px solid var(--line)}
+.hint{color:var(--sub);font-size:12px;margin:8px 0 0}
+.wall{display:grid;grid-template-columns:repeat(var(--cols),minmax(0,1fr));gap:8px;padding:8px;align-items:start}
+.tile{min-width:0;border:1px solid var(--line);border-radius:7px;overflow:hidden;background:#060910}
+.tile[data-wide=true]{grid-column:span 2}
+.tile.dragging{opacity:.5}
+.tile.drop{outline:2px solid var(--accent);outline-offset:-2px}
+.tilebar{display:flex;align-items:center;gap:6px;min-height:36px;padding:4px 6px;background:var(--panel)}
+.tilebar button{background:transparent;border-color:transparent;padding:2px 5px}
+.tilebar button:hover{background:#273657}
+.grip{cursor:grab;color:var(--sub)}
+.identity{display:grid;flex:1;min-width:0;line-height:1.35;padding-block:2px}
+.identity strong,.room-id{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.identity strong{font-size:13px}
+.room-id{color:var(--sub);font-size:11px;font-variant-numeric:tabular-nums}
+.player-tools{display:flex;align-items:center;justify-content:flex-end;gap:9px;padding:4px 8px;min-height:32px;background:var(--panel);border-top:1px solid var(--line)}
+.live-controls{display:flex;align-items:center;gap:5px;margin-right:auto}
+.live-controls button{font-size:12px;padding:3px 6px}
+.tile:fullscreen{display:grid;grid-template-rows:auto 1fr auto;background:#060910}
+.tile:fullscreen .frame{height:auto;aspect-ratio:auto}
+.player-tools select{width:auto;min-width:58px;padding:3px 5px;font-size:12px}
+.player-tools a{color:var(--accent);font-size:12px;white-space:nowrap}
+.platform,.status{color:var(--sub);white-space:nowrap;font-size:11px}
+.status[data-state=playing]{color:#8de3bf}
+.status[data-state=error],.error{color:#ffab99}
+.frame{position:relative;aspect-ratio:16/9;min-height:105px;background:#060910}
+.wall[data-fit=cover] video{object-fit:cover}
+video,iframe{position:absolute;inset:0;width:100%;height:100%;border:0;object-fit:contain}
+.empty{position:absolute;inset:0;display:grid;place-items:center;text-align:center;padding:10px;background:radial-gradient(ellipse at center,#172640,#080c15 74%)}
+.empty strong{display:block;margin-bottom:5px;font-size:13px}
+.empty a{color:var(--accent);margin-right:8px}
+.empty button{margin:3px}
+.wall[data-focus=true]{grid-template-columns:minmax(0,1fr)}
+.wall[data-focus=true] .tile{grid-column:auto}
+.wall[data-focus=true] .frame{height:calc(100dvh - 135px);aspect-ratio:auto}
+dialog{color:var(--ink);background:var(--panel);border:1px solid #465679;border-radius:10px;width:min(500px,calc(100% - 24px));padding:18px}
+dialog::backdrop{background:#050812bb}
+h2{font-size:17px;margin:0 0 10px}
+label{display:grid;gap:5px;margin:10px 0}
+input,select,textarea{width:100%;max-width:100%;color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:5px;padding:7px}
+textarea{resize:vertical}
+input[type=range]{accent-color:var(--accent)}
+.actions{display:flex;justify-content:flex-end;gap:7px;margin-top:14px}
+.mix-row{display:grid;grid-template-columns:minmax(0,1fr) minmax(75px,140px) auto;align-items:center;gap:8px;margin:7px 0}
+.mix-row strong{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.mix-row input{padding:0}
+@media(max-width:920px){.wall{grid-template-columns:repeat(min(var(--cols),2),minmax(0,1fr))}}
+@media(max-width:550px){#sourceForm input,#sourceForm select,#sourceForm textarea{font-size:16px}.wall{grid-template-columns:minmax(0,1fr)}.tile[data-wide=true]{grid-column:auto}.top{padding:10px}.tools button{padding:5px 7px}.platform{display:none}}
+</style>
+</head>
+<body>
+<header class="top">
+  <div class="toolbar">
+    <div class="brand"><span class="mark">PEL</span><h1>直播监控室</h1><span class="count" id="count" aria-live="polite">0 路</span></div>
+    <nav class="tools" aria-label="直播墙操作">
+      <button class="primary" id="manage">＋ 添加直播</button>
+      <button id="refresh">全部刷新</button>
+      <button id="mixer">调音</button>
+      <button id="adjust">画面调整</button>
+      <button id="fullscreen">全屏</button>
+    </nav>
+  </div>
+  <p class="hint" id="hint">粘贴直播间链接或分享文案，添加后即可多路同看。</p>
+</header>
+<main class="wall" id="wall" aria-label="直播墙"></main>
+<dialog id="editor">
+  <form id="sourceForm">
+    <h2 id="editorTitle">添加直播</h2>
+    <label>显示名称（选填）<input id="channelName" maxlength="40" placeholder="留空时自动显示主播昵称"></label>
+    <label>来源 <select id="kind"><option value="url">自动识别链接</option><option value="direct">尝试作为媒体直链</option><option value="file">本地视频</option></select></label>
+    <label id="urlRow">链接、分享文案或房间号<textarea id="address" rows="3" placeholder="粘贴直播间链接、分享文案或抖音房间号"></textarea></label>
+    <label id="fileRow" hidden>本地视频<input id="file" type="file" accept="video/*"></label>
+    <p class="hint">抖音、虎牙和斗鱼通过本地服务解析公开直播流。纯数字按抖音房间号处理。</p>
+    <p class="error" id="formError" role="alert" hidden></p>
+    <div class="actions"><button type="button" id="cancel">取消</button><button class="primary" id="save" type="submit">添加</button></div>
+  </form>
+</dialog>
+<dialog id="mixDialog">
+  <form method="dialog">
+    <h2>调音</h2>
+    <div id="mixList"></div>
+    <p class="hint">平台内嵌播放器的音量请在对应画面中调整。</p>
+    <div class="actions"><button>关闭</button></div>
+  </form>
+</dialog>
+<dialog id="layoutDialog">
+  <form method="dialog">
+    <h2>画面调整</h2>
+    <label>每行画面 <select id="columns"><option value="2">2 列</option><option value="3">3 列</option><option value="4">4 列</option><option value="5">5 列</option></select></label>
+    <label>视频显示 <select id="fit"><option value="contain">完整显示</option><option value="cover">铺满画面</option></select></label>
+    <div class="actions"><button id="resetSizes" type="button">重置画面大小</button><button class="primary">完成</button></div>
+  </form>
+</dialog>
+<script>
+"use strict";
+const $ = id => document.getElementById(id);
+const storageKey = "pel-live-wall-v2";
+const platforms = [
+  ["douyin.com","抖音"],["iesdouyin.com","抖音"],["bilibili.com","B 站"],["b23.tv","B 站"],
+  ["huya.com","虎牙"],["douyu.com","斗鱼"],["kuaishou.com","快手"],["twitch.tv","Twitch"],
+  ["youtube.com","YouTube"],["youtu.be","YouTube"],
+];
+let saved;
+let prior;
+try {
+  saved = JSON.parse(localStorage.getItem(storageKey));
+  if (!saved) prior = JSON.parse(localStorage.getItem("pel-monitor-v1"));
+} catch {}
+const savedFeeds = saved?.feeds || prior?.feeds || [];
+const feeds = [];
+const tiles = [];
+const order = [];
+let nextId = 0;
+let focused = null;
+let editing = null;
+let dragged = null;
+let columns = [2,3,4,5].includes(saved?.columns) ? saved.columns : 3;
+let fit = saved?.fit === "cover" ? "cover" : "contain";
+let hlsLibrary;
+let mediaLibrary;
+
+function persist() {
+  try {
+    const records = order.map(i => {
+      const {name,customName,url,local,direct,volume,muted,wide,quality} = feeds[i];
+      return {name,customName,url:local ? "" : url,direct,volume,muted,wide,quality};
+    }).filter(feed => feed.url);
+    localStorage.setItem(storageKey, JSON.stringify({feeds:records,columns,fit}));
+  } catch {}
+}
+function element(tag, className, value) {
+  const node = document.createElement(tag);
+  if (className) node.className = className;
+  if (value) node.textContent = value;
+  return node;
+}
+function button(label, action) {
+  const node = element("button", "", label);
+  node.type = "button";
+  node.addEventListener("click", action);
+  return node;
+}
+function updateStatus(i, state) {
+  if (!feeds[i]) return;
+  feeds[i].status = state;
+  const label = {idle:"未接入",ready:"已接入",playing:"播放中",error:"播放失败",loading:"解析中",embed:"平台播放器"}[state];
+  tiles[i].status.textContent = label;
+  tiles[i].status.dataset.state = state;
+}
+function loadHls() {
+  if (!hlsLibrary) hlsLibrary = new Promise((resolve, reject) => {
+    const script = document.createElement("script");
+    script.src = "https://cdn.jsdelivr.net/npm/hls.js@1.6.15/dist/hls.min.js";
+    script.onload = () => resolve(window.Hls);
+    script.onerror = () => {
+      hlsLibrary = undefined;
+      reject(new Error("直播组件加载失败"));
+    };
+    document.head.append(script);
+  });
+  return hlsLibrary;
+}
+function showError(i, message) {
+  const tile = tiles[i];
+  tile.errorHeading.textContent = message;
+  tile.sourceLink.hidden = !tile.sourceLink.hasAttribute("href");
+  tile.empty.hidden = false;
+  tile.video.hidden = true;
+  updateStatus(i, "error");
+}
+function readLink(value) {
+  const match = value.replaceAll("\\", "").match(/https?:\/\/[^\s<>"'，。！、；）】]+/i);
+  if (!match) return null;
+  try {
+    const url = new URL(match[0].replace(/[),.!;]+$/, ""));
+    return url.username || url.password ? null : url;
+  } catch {
+    return null;
+  }
+}
+function platformFor(host) {
+  return platforms.find(([domain]) => host === domain || host.endsWith("." + domain))?.[1];
+}
+function douyinRoom(url) {
+  const host = url.hostname;
+  if (host === "v.douyin.com") return {type:"relay",url:`https://${host}${url.pathname}`};
+  if (!["douyin.com","www.douyin.com","m.douyin.com","live.douyin.com","www.iesdouyin.com","iesdouyin.com"].includes(host)) return null;
+  const path = url.pathname.replace(/\/+$/, "");
+  const id = path.match(/^\/(?:(?:root\/|share\/|follow\/)?live\/)?(\d{1,24})$/)?.[1] ||
+    url.searchParams.get("web_rid");
+  if (id && /^\d{1,24}$/.test(id)) return {type:"relay",url:"https://live.douyin.com/" + id};
+  if (host === "live.douyin.com" && /^\/[\w-]{1,64}$/.test(path)) {
+    return {type:"relay",url:"https://live.douyin.com" + path};
+  }
+  return null;
+}
+function sourceFor(value, direct = false, parent = location.hostname) {
+  const url = readLink(value);
+  if (!url) return {type:"invalid"};
+  const host = url.hostname.replace(/^www\./, "");
+  const [, first, second] = url.pathname.split("/");
+  const embed = (base, params) => ({type:"embed", url:base + "?" + new URLSearchParams(params)});
+  if (/\.(m3u8|mp4|webm|ogv|mov)$/i.test(url.pathname)) {
+    return {type:"video", url:url.href};
+  }
+  if (host === "live.bilibili.com" && /^\d+$/.test(first)) {
+    return embed("https://www.bilibili.com/blackboard/live/live-activity-player.html", {cid:first,mute:1});
+  }
+  if ((host === "bilibili.com" || host === "m.bilibili.com") && first === "video") {
+    const id = second?.match(/^(BV[\da-zA-Z]+|av\d+)$/)?.[0];
+    if (id) {
+      const key = id.startsWith("BV") ? "bvid" : "aid";
+      return embed("https://player.bilibili.com/player.html", {[key]:key === "bvid" ? id : id.slice(2),p:url.searchParams.get("p") || "1",autoplay:0});
+    }
+  }
+  if ((host === "douyin.com" && first === "video") || (host === "iesdouyin.com" && first === "share" && second === "video")) {
+    const id = first === "video" ? second : url.pathname.split("/")[3];
+    if (/^\d{10,25}$/.test(id)) return embed("https://open.douyin.com/player/video", {vid:id,autoplay:0});
+  }
+  if (host === "youtu.be" || host === "youtube.com" || host === "m.youtube.com") {
+    const id = host === "youtu.be" ? first : first === "watch" ? url.searchParams.get("v") :
+      ["live","shorts","embed"].includes(first) ? second : "";
+    if (/^[\w-]{11}$/.test(id || "")) {
+      return {type:"embed",url:"https://www.youtube.com/embed/" + id};
+    }
+  }
+  if (host === "twitch.tv" || host === "m.twitch.tv") {
+    const video = first === "videos" && /^\d+$/.test(second) ? "v" + second : "";
+    const channel = !second && /^[\w]{2,25}$/.test(first) ? first : "";
+    if (parent && (video || channel)) {
+      return embed("https://player.twitch.tv/", {...(video ? {video} : {channel}),parent,autoplay:false});
+    }
+  }
+  const douyin = douyinRoom(url);
+  if (douyin) return douyin;
+  if (["m.huya.com","m.douyu.com"].includes(host) || (["huya.com","douyu.com"].includes(host) && first)) {
+    const room = new URL(url);
+    room.protocol = "https:";
+    if (host === "huya.com" || host === "douyu.com") room.hostname = "www." + host;
+    room.hash = "";
+    return {type:"relay",url:room.href};
+  }
+  return {type:direct && !platformFor(host) ? "video" : "unavailable",url:url.href};
+}
+function loadMediaLibrary() {
+  if (!mediaLibrary) mediaLibrary = new Promise((resolve,reject) => {
+    const script = document.createElement("script");
+    script.src = "/mpegts.js";
+    script.onload = () => resolve(window.mpegts);
+    script.onerror = () => { mediaLibrary = undefined; reject(new Error("播放器组件加载失败")); };
+    document.head.append(script);
+  });
+  return mediaLibrary;
+}
+async function mountRelay(i, source, token) {
+  const tile = tiles[i];
+  if (location.protocol === "file:") {
+    showError(i, "请从启动程序打开监控室，直播间解析需要本地服务");
+    return;
+  }
+  updateStatus(i, "loading");
+  tile.empty.hidden = false;
+  tile.errorHeading.textContent = "正在解析公开直播流…";
+  try {
+    const engine = await loadMediaLibrary();
+    if (tile.generation !== token) return;
+    if (!engine?.getFeatureList().mseLivePlayback) throw new Error("当前浏览器不支持此直播格式。请用新版 Chrome、Edge，或 iOS 17.1 及以上的 Safari。");
+    tile.streamParams = new URLSearchParams({room:source.url,quality:feeds[i].quality});
+    const endpoint = "/api/live?" + tile.streamParams;
+    const player = engine.createPlayer({type:"mse",isLive:true,url:endpoint});
+    tile.relay = player;
+    player.on(engine.Events.ERROR, (_, detail, info) => {
+      if (tile.generation !== token) return;
+      tile.relay = undefined;
+      player.destroy();
+      const status = info?.code;
+      showError(i, status === 404 ? "未解析到公开播放流：可能未开播，或房间链接已失效" :
+        status === 429 ? "已达到本机并发路数上限" :
+          detail === engine.ErrorDetails.MEDIA_CODEC_UNSUPPORTED ? "当前浏览器无法解码这路直播" :
+            "直播连接失败，确认房间开播后可点刷新重试");
+    });
+    player.attachMediaElement(tile.video);
+    player.load();
+    player.play()?.catch(error => {
+      if (tile.generation !== token || error.name !== "NotAllowedError") return;
+      tile.video.muted = true;
+      player.play()?.catch(() => {});
+    });
+  } catch (error) {
+    if (tile.generation !== token) return;
+    tile.relay?.destroy();
+    tile.relay = undefined;
+    showError(i, error.message || "无法加载直播播放器");
+  }
+}
+async function mount(i) {
+  const feed = feeds[i];
+  const tile = tiles[i];
+  const {video,empty,errorHeading} = tile;
+  const token = ++tile.generation;
+  tile.streamParams = null;
+  tile.infoRequested = false;
+  video.onerror = null;
+  tile.relay?.destroy();
+  tile.relay = undefined;
+  tile.hls?.destroy();
+  tile.hls = undefined;
+  video.pause();
+  video.muted = !!feed.muted;
+  video.volume = feed.volume;
+  video.removeAttribute("src");
+  tile.iframe?.remove();
+  tile.iframe = undefined;
+  tile.sourceLink.hidden = true;
+  tile.sourceLink.removeAttribute("href");
+  video.load();
+  video.hidden = !feed.url;
+  empty.hidden = !!feed.url;
+  errorHeading.textContent = "等待接入视频源";
+  updateStatus(i, feed.url ? "ready" : "idle");
+  if (!feed.url) return;
+  const source = feed.local ? {type:"video",url:feed.url} : sourceFor(feed.url, feed.direct);
+  const live = source.type === "relay";
+  video.controls = !live;
+  video.disableRemotePlayback = live && typeof window.ManagedMediaSource !== "undefined";
+  tile.liveControls.hidden = !live;
+  tile.updateLiveControls();
+  if (!feed.local && source.type !== "invalid") {
+    tile.sourceLink.href = feed.url;
+  }
+  if (source.type === "relay") {
+    await mountRelay(i,source,token);
+    return;
+  }
+  if (source.type === "unavailable" || source.type === "invalid") {
+    const host = readLink(feed.url)?.hostname || "";
+    showError(i, platformFor(host) === "抖音" ?
+      "这个地址里没有可识别的直播间号，请粘贴直播间分享链接或房间号" :
+      "这个链接暂时没有可用的站内播放方式");
+    return;
+  }
+  if (source.type === "embed") {
+    video.hidden = true;
+    const player = element("iframe");
+    player.title = feed.name;
+    player.allow = "autoplay; encrypted-media; picture-in-picture; fullscreen";
+    player.allowFullscreen = true;
+    player.referrerPolicy = "strict-origin-when-cross-origin";
+    player.src = source.url;
+    tile.iframe = player;
+    tile.frame.append(player);
+    updateStatus(i,"embed");
+    return;
+  }
+  video.onerror = () => {
+    const code = video.error?.code;
+    const message = code === 2 ? "读取视频失败，地址可能已过期或服务器未响应" :
+      code === 3 ? "浏览器无法解码这路视频" :
+      feed.local ? "浏览器不支持此文件的媒体格式" :
+        "这个地址未返回浏览器可播放的媒体，可打开原站确认";
+    showError(i, message);
+  };
+  if (feed.local || !/\.m3u8(?:[?#]|$)/i.test(feed.url) || video.canPlayType("application/vnd.apple.mpegurl")) {
+    video.src = feed.url;
+    return;
+  }
+  try {
+    const Hls = await loadHls();
+    if (tile.generation !== token) return;
+    if (!Hls?.isSupported()) throw new Error("当前浏览器不支持此直播");
+    tile.hls = new Hls();
+    tile.hls.on(Hls.Events.ERROR, (_, data) => {
+      if (data.fatal && tile.generation === token) {
+        tile.hls?.destroy();
+        tile.hls = undefined;
+        showError(i, "直播无法加载，请检查地址和跨域权限");
+      }
+    });
+    tile.hls.loadSource(feed.url);
+    tile.hls.attachMedia(video);
+  } catch {
+    if (tile.generation === token) showError(i, "直播组件不可用，请检查网络或更换浏览器");
+  }
+}
+
+function platformName(feed) {
+  if (feed.local) return "本地";
+  if (sourceFor(feed.url,feed.direct).type === "video") return "直链";
+  const host = readLink(feed.url)?.hostname || "";
+  return platformFor(host) || "网页";
+}
+function roomId(feed) {
+  if (feed.local) return "";
+  const source = sourceFor(feed.url,feed.direct);
+  const url = readLink(source.url || "");
+  if (source.type !== "relay" || !url || url.hostname === "v.douyin.com") return "";
+  return url.pathname.split("/").filter(Boolean).at(-1) || "";
+}
+function defaultName(feed) {
+  const room = roomId(feed);
+  return room ? platformName(feed) + " " + room : platformName(feed) + "直播";
+}
+function visibleName(feed) {
+  return (feed.customName ? feed.name : feed.author) || feed.name || defaultName(feed);
+}
+function updateIdentity(i) {
+  const {title,roomLabel,iframe} = tiles[i];
+  const feed = feeds[i];
+  const room = feed.room || roomId(feed);
+  title.textContent = visibleName(feed);
+  title.title = title.textContent;
+  roomLabel.textContent = room ? "房间号 " + room : "";
+  roomLabel.hidden = !room;
+  if (iframe) iframe.title = title.textContent;
+}
+async function loadIdentity(i) {
+  const tile = tiles[i];
+  if (!tile.streamParams || tile.infoRequested) return;
+  tile.infoRequested = true;
+  const token = tile.generation;
+  try {
+    const response = await fetch("/api/live/info?" + tile.streamParams);
+    if (!response.ok) return;
+    const info = await response.json();
+    if (tile.generation !== token || !feeds[i]) return;
+    feeds[i].author = typeof info.author === "string" ? info.author : "";
+    feeds[i].room = typeof info.room === "string" ? info.room : "";
+    updateIdentity(i);
+    const labels = {sd1:"流畅",sd2:"标清",hd1:"高清",full_hd1:"原画",origin:"原画"};
+    if (Array.isArray(info.qualities)) {
+      tile.qualityMenu.replaceChildren();
+      for (const value of info.qualities) {
+        const option = element("option","",labels[value] || value);
+        option.value = value;
+        tile.qualityMenu.append(option);
+      }
+      tile.qualityMenu.value = info.selected;
+      tile.qualityMenu.disabled = info.qualities.length < 2;
+      tile.qualityMenu.hidden = !info.qualities.length;
+    }
+  } catch {
+    // Optional room information does not affect playback.
+  }
+}
+function refreshTile(i) {
+  mount(i);
+}
+function sync() {
+  $("count").textContent = `${order.length} 路`;
+  $("wall").style.setProperty("--cols",columns);
+  $("wall").dataset.fit = fit;
+  $("wall").dataset.focus = String(focused !== null);
+  $("refresh").disabled = !order.length;
+  $("mixer").disabled = !order.length;
+  $("hint").textContent = order.length
+    ? "拖动画面标题栏排序，双击标题聚焦，点 ↔ 切换画面宽度。"
+    : "粘贴直播间链接或分享文案，添加后即可多路同看。";
+  for (const [index,i] of order.entries()) {
+    const tile = tiles[i];
+    const feed = feeds[i];
+    updateIdentity(i);
+    tile.platform.textContent = platformName(feed);
+    tile.card.style.order = index;
+    tile.card.hidden = focused !== null && focused !== i;
+    tile.card.dataset.wide = String(feed.wide);
+    tile.resize.setAttribute("aria-pressed", String(feed.wide));
+    tile.focusButton.textContent = focused === i ? "退出聚焦" : "聚焦";
+    const link = feed.local ? null : readLink(feed.url);
+    tile.original.hidden = !link;
+    tile.playerTools.hidden = !link;
+    if (link) tile.original.href = link.href;
+  }
+  persist();
+}
+function focusTile(i) {
+  focused = focused === i ? null : i;
+  sync();
+}
+function moveTile(i,target) {
+  if (i === target || !order.includes(i) || !order.includes(target)) return;
+  const to = order.indexOf(target);
+  order.splice(order.indexOf(i),1);
+  order.splice(to,0,i);
+  sync();
+}
+function removeTile(i) {
+  const tile = tiles[i];
+  const feed = feeds[i];
+  tile.generation++;
+  tile.relay?.destroy();
+  tile.hls?.destroy();
+  tile.video.pause();
+  tile.video.removeAttribute("src");
+  tile.video.load();
+  tile.card.remove();
+  if (feed.local) URL.revokeObjectURL(feed.url);
+  order.splice(order.indexOf(i),1);
+  if (focused === i) focused = null;
+  delete tiles[i];
+  delete feeds[i];
+  sync();
+}
+function icon(label, description, action) {
+  const node = button(label, action);
+  node.title = description;
+  node.setAttribute("aria-label",description);
+  return node;
+}
+function createTile(record) {
+  const i = nextId++;
+  const feed = {
+    name:record.name || `直播 ${i + 1}`,url:record.url,local:!!record.local,direct:!!record.direct,
+    volume:Number.isFinite(record.volume) ? Math.min(1,Math.max(0,record.volume)) : 1,
+    muted:record.muted ?? true,wide:!!record.wide,status:"",
+    quality:typeof record.quality === "string" ? record.quality : "",
+  };
+  feed.customName = record.customName ?? !/^(?:(?:抖音|虎牙|斗鱼|网页|直链|本地|B 站|快手|Twitch|YouTube)(?:直播| \d+)|直播 \d+)$/.test(feed.name);
+  feeds[i] = feed;
+  order.push(i);
+  const card = element("article","tile");
+  const bar = element("div","tilebar");
+  bar.draggable = true;
+  const grip = element("span","grip","⠿");
+  grip.title = "拖动排序，或用左右方向键调整";
+  grip.tabIndex = 0;
+  grip.setAttribute("aria-label","排序");
+  grip.onkeydown = event => {
+    const step = {ArrowLeft:-1,ArrowRight:1}[event.key];
+    if (!step) return;
+    event.preventDefault();
+    const target = order[order.indexOf(i) + step];
+    if (target !== undefined) moveTile(i,target);
+  };
+  const platform = element("span","platform");
+  const identity = element("div","identity");
+  const title = element("strong","",feed.name);
+  const roomLabel = element("span","room-id");
+  title.ondblclick = () => focusTile(i);
+  identity.append(title,roomLabel);
+  const status = element("span","status");
+  const focusButton = button("聚焦", () => focusTile(i));
+  const resize = icon("↔","切换画面宽度", () => {
+    feed.wide = !feed.wide;
+    sync();
+  });
+  const frame = element("div","frame");
+  const video = element("video");
+  video.controls = true;
+  video.playsInline = true;
+  video.autoplay = true;
+  video.preload = "none";
+  const empty = element("div","empty");
+  const center = element("div");
+  const errorHeading = element("strong");
+  const sourceLink = element("a","","打开原站");
+  sourceLink.target = "_blank";
+  sourceLink.rel = "noopener noreferrer";
+  center.append(errorHeading,sourceLink,button("编辑来源", () => openEditor(i)));
+  empty.append(center);
+  frame.append(video,empty);
+  const playerTools = element("div","player-tools");
+  const original = element("a","","原站互动 ↗");
+  original.target = "_blank";
+  original.rel = "noopener noreferrer";
+  const qualityMenu = element("select");
+  qualityMenu.hidden = true;
+  qualityMenu.setAttribute("aria-label","清晰度");
+  qualityMenu.onchange = () => {
+    feed.quality = qualityMenu.value;
+    persist();
+    mount(i);
+  };
+  const liveControls = element("div","live-controls");
+  liveControls.hidden = true;
+  const sound = button("静音", () => {
+    if (video.volume === 0) {
+      video.volume = 1;
+      video.muted = false;
+    } else {
+      video.muted = !video.muted;
+    }
+  });
+  const full = button("全屏", async () => {
+    try {
+      if (document.fullscreenElement === card) await document.exitFullscreen();
+      else await card.requestFullscreen();
+    } catch {
+      focusTile(i);
+    }
+  });
+  const updateLiveControls = () => {
+    sound.textContent = video.muted || video.volume === 0 ? "开声" : "静音";
+    full.textContent = document.fullscreenElement === card ? "退出全屏" : "全屏";
+  };
+  video.addEventListener("volumechange",updateLiveControls);
+  card.addEventListener("fullscreenchange",updateLiveControls);
+  liveControls.append(sound,full);
+  playerTools.append(liveControls,qualityMenu,original);
+  bar.append(grip,platform,identity,status,focusButton,resize,
+    icon("↻","刷新此路", () => refreshTile(i)),
+    icon("⋯","编辑此路", () => openEditor(i)),
+    icon("×","移除此路", () => removeTile(i)));
+  card.append(bar,frame,playerTools);
+  $("wall").append(card);
+  tiles[i] = {card,bar,frame,video,empty,errorHeading,sourceLink,title,roomLabel,platform,status,resize,focusButton,playerTools,liveControls,updateLiveControls,qualityMenu,original,generation:0};
+  bar.ondragstart = event => {
+    if (focused !== null) { event.preventDefault(); return; }
+    dragged = i;
+    event.dataTransfer.effectAllowed = "move";
+    event.dataTransfer.setData("text/plain",String(i));
+    card.classList.add("dragging");
+  };
+  bar.ondragend = () => {
+    dragged = null;
+    card.classList.remove("dragging");
+    for (const tile of tiles) tile?.card.classList.remove("drop");
+  };
+  card.ondragover = event => {
+    if (dragged === null || dragged === i) return;
+    event.preventDefault();
+    event.dataTransfer.dropEffect = "move";
+    card.classList.add("drop");
+  };
+  card.ondragleave = event => { if (!card.contains(event.relatedTarget)) card.classList.remove("drop"); };
+  card.ondrop = event => {
+    event.preventDefault();
+    card.classList.remove("drop");
+    if (dragged !== null) moveTile(dragged,i);
+  };
+  video.addEventListener("playing", () => {
+    if (!tiles[i] || feed.status === "error") return;
+    empty.hidden = true;
+    updateStatus(i,"playing");
+    loadIdentity(i);
+  });
+  video.addEventListener("loadeddata", () => {
+    if (feed.status !== "loading") return;
+    empty.hidden = true;
+    updateStatus(i,"ready");
+    loadIdentity(i);
+  });
+  for (const event of ["pause","ended"]) video.addEventListener(event, () => {
+    if (feed.status === "playing") updateStatus(i,"ready");
+  });
+  video.addEventListener("volumechange", () => {
+    feed.volume = video.volume;
+    feed.muted = video.muted;
+    persist();
+  });
+  mount(i);
+}
+function toggleFields() {
+  const local = $("kind").value === "file";
+  $("fileRow").hidden = !local;
+  $("urlRow").hidden = local;
+  $("address").disabled = local;
+  $("file").disabled = !local;
+}
+function openEditor(i = null) {
+  editing = i;
+  const feed = feeds[i];
+  $("editorTitle").textContent = feed ? "编辑直播" : "添加直播";
+  $("save").textContent = feed ? "保存" : "添加";
+  $("channelName").value = feed?.customName ? feed.name : "";
+  $("kind").value = feed?.local ? "file" : feed?.direct ? "direct" : "url";
+  $("address").value = feed?.local ? "" : feed?.url || "";
+  $("file").value = "";
+  $("formError").hidden = true;
+  toggleFields();
+  $("editor").showModal();
+  (feed?.local ? $("file") : $("address")).focus();
+}
+function openMixer() {
+  $("mixList").replaceChildren();
+  for (const i of order) {
+    const feed = feeds[i];
+    const tile = tiles[i];
+    const row = element("div","mix-row");
+    row.append(element("strong","",visibleName(feed)));
+    const source = feed.local ? "video" : sourceFor(feed.url,feed.direct).type;
+    if (tile.iframe || !["video","relay"].includes(source)) {
+      row.append(element("span","platform",tile.iframe ? "在播放器内调节" : "暂无可调音轨"));
+    } else {
+      const range = element("input");
+      range.type = "range";
+      range.max = 100;
+      range.value = Math.round(feed.volume * 100);
+      range.setAttribute("aria-label",visibleName(feed) + "音量");
+      range.oninput = () => { tile.video.volume = Number(range.value) / 100; };
+      const mute = button(tile.video.muted ? "开声" : "静音", () => {
+        tile.video.muted = !tile.video.muted;
+        mute.textContent = tile.video.muted ? "开声" : "静音";
+      });
+      row.append(range,mute);
+    }
+    $("mixList").append(row);
+  }
+  $("mixDialog").showModal();
+}
+$("manage").onclick = () => openEditor();
+$("refresh").onclick = () => order.forEach(refreshTile);
+$("mixer").onclick = openMixer;
+$("adjust").onclick = () => {
+  $("columns").value = columns;
+  $("fit").value = fit;
+  $("layoutDialog").showModal();
+};
+$("columns").onchange = () => { columns = Number($("columns").value); sync(); };
+$("fit").onchange = () => { fit = $("fit").value; sync(); };
+$("resetSizes").onclick = () => {
+  columns = 3;
+  fit = "contain";
+  for (const i of order) feeds[i].wide = false;
+  $("columns").value = columns;
+  $("fit").value = fit;
+  sync();
+};
+$("fullscreen").onclick = async () => {
+  try {
+    if (document.fullscreenElement) await document.exitFullscreen();
+    else await document.documentElement.requestFullscreen();
+  } catch {
+    $("hint").textContent = "当前浏览器页面无法进入全屏，可试用浏览器自带的全屏功能。";
+  }
+};
+document.addEventListener("fullscreenchange", () => {
+  $("fullscreen").textContent = document.fullscreenElement ? "退出全屏" : "全屏";
+});
+document.addEventListener("keydown", event => {
+  if (event.key === "Escape" && focused !== null && !document.querySelector("dialog[open]")) focusTile(focused);
+});
+$("kind").onchange = toggleFields;
+$("cancel").onclick = () => $("editor").close();
+$("sourceForm").onsubmit = event => {
+  event.preventDefault();
+  const feed = feeds[editing];
+  const local = $("kind").value === "file";
+  const direct = $("kind").value === "direct";
+  const file = $("file").files[0];
+  const address = $("address").value.trim();
+  const room = /^\d{1,24}$/.test(address) ? "https://live.douyin.com/" + address : address;
+  const url = local ? (file ? URL.createObjectURL(file) : feed?.local ? feed.url : "") :
+    readLink(room)?.href;
+  if (!url) {
+    $("formError").textContent = local ? "请选择本地视频文件。" : "请粘贴链接、分享文案或抖音房间号。";
+    $("formError").hidden = false;
+    return;
+  }
+  const customName = $("channelName").value.trim();
+  const name = customName || (local && file?.name) || defaultName({url,local,direct});
+  if (feed) {
+    const oldUrl = feed.url;
+    const oldLocal = feed.local;
+    const newSource = url !== oldUrl || direct !== feed.direct;
+    Object.assign(feed,{name,url,local,direct,customName:!!customName});
+    if (newSource) {
+      feed.author = "";
+      feed.room = "";
+      feed.quality = "";
+      tiles[editing].qualityMenu.hidden = true;
+      mount(editing);
+    }
+    if (oldLocal && oldUrl !== url) URL.revokeObjectURL(oldUrl);
+  } else {
+    createTile({name,url,local,direct,customName:!!customName});
+  }
+  $("editor").close();
+  sync();
+};
+for (const feed of savedFeeds) {
+  if (feed && typeof feed.url === "string" && readLink(feed.url)) createTile(feed);
+}
+if (location.protocol === "http:" || location.protocol === "https:") {
+  for (const id of new Set(new URLSearchParams(location.search).getAll("room").slice(0,6))) {
+    if (!/^\d{1,24}$/.test(id)) continue;
+    const url = "https://live.douyin.com/" + id;
+    if (order.some(i => sourceFor(feeds[i].url).url === url)) continue;
+    createTile({name:"抖音 " + id,url});
+  }
+}
+sync();
+</script>
+</body>
+</html>
